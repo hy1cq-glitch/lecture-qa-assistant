@@ -1,0 +1,28 @@
+{
+  "name": "lecture-qa-assistant",
+  "version": "1.0.0",
+  "description": "课堂问答助手 - AI驱动的课堂问题聚合系统",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": [
+    "education",
+    "ai",
+    "bedrock",
+    "qa",
+    "classroom"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.0.0",
+    "body-parser": "^1.20.2",
+    "cors": "^2.8.5",
+    "dotenv": "^17.4.2",
+    "express": "^4.18.2",
+    "express-rate-limit": "^8.6.0",
+    "ws": "^8.21.1"
+  }
+}

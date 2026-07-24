@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Professor - Lecture Q&A Assistant</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    /* ─── 弹幕 ─── */
+    #danmaku-container{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:999;overflow:hidden}
+    .danmaku-item{position:absolute;white-space:nowrap;font-size:1.4em;font-weight:bold;padding:6px 16px;border-radius:20px;animation:danmaku-fly linear forwards;opacity:.92;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+    @keyframes danmaku-fly{from{transform:translateX(110vw)}to{transform:translateX(-110%)}}
+
+    /* ─── 词云 ─── */
+    #wordcloud-section{background:white;border-radius:15px;padding:25px;box-shadow:0 10px 30px rgba(0,0,0,.2);margin-bottom:20px}
+    #wordcloud-canvas{width:100%;min-height:140px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;padding:10px}
+    .word-item{cursor:default;border-radius:8px;padding:4px 10px;transition:transform .2s;line-height:1.2}
+    .word-item:hover{transform:scale(1.15)}
+
+    /* ─── 排行榜卡片 ─── */
+    #leaderboard-section{background:white;border-radius:15px;padding:25px;box-shadow:0 10px 30px rgba(0,0,0,.2);margin-bottom:20px}
+    .lb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+    .lb-card{border-radius:12px;padding:14px;color:white;text-align:center;transition:transform .3s;animation:lb-card-in .4s ease;position:relative;overflow:hidden;background:linear-gradient(135deg,#667eea,#764ba2)}
+    .lb-card:nth-child(1){background:linear-gradient(135deg,#f7971e,#ffd200);color:#333}
+    .lb-card:nth-child(2){background:linear-gradient(135deg,#bdc3c7,#a0a0a0)}
+    .lb-card:nth-child(3){background:linear-gradient(135deg,#cd7f32,#a0522d)}
+    .lb-card:hover{transform:translateY(-4px)}
+    @keyframes lb-card-in{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+    .lb-card-rank{font-size:2em;margin-bottom:4px}
+    .lb-card-name{font-size:1em;font-weight:bold;margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .lb-card-pts{font-size:1.6em;font-weight:900}
+    .lb-card-sub{font-size:.75em;opacity:.8;margin-top:3px}
+    .lb-card-bg{position:absolute;top:-8px;right:-8px;font-size:2.5em;opacity:.15;transform:rotate(20deg)}
+
+    /* ─── AI回答 ─── */
+    .ai-answer-box { background:#f0f4ff;border-left:4px solid #667eea;border-radius:10px;padding:14px;font-size:.95em;line-height:1.7;color:#333;margin-top:10px; }
+    .ai-answer-label { font-weight:700;color:#667eea;margin-bottom:8px;font-size:.95em; }
+
+    /* ─── 互助答 ─── */
+    .peer-answers-section{margin-top:12px;padding-top:12px;border-top:1px solid #e0e0e0}
+    .peer-answer-item{background:#f0f4ff;border-radius:8px;padding:10px;margin-bottom:6px;border-left:3px solid #667eea}
+    .peer-answer-meta{display:flex;align-items:center;gap:10px;margin-top:5px;font-size:.82em;color:#888}
+
+    /* ─── 工具按钮 ─── */
+    .toggle-btn{padding:8px 16px;border-radius:20px;border:none;font-size:.88em;font-weight:600;cursor:pointer;transition:all .2s}
+    .toggle-on {background:#667eea;color:white}
+    .toggle-off{background:#e0e0e0;color:#666}
+    .expand-btn{background:none;border:1px solid #ddd;border-radius:8px;padding:5px 14px;cursor:pointer;color:#667eea;font-size:.85em;margin-top:8px;width:100%}
+    .expand-btn:hover{background:#f0f0ff}
+
+    /* ─── Toast ─── */
+    #toast-container{position:fixed;bottom:30px;right:30px;z-index:1000;display:flex;flex-direction:column;gap:10px}
+    .toast{background:#333;color:white;padding:12px 20px;border-radius:10px;font-size:.95em;animation:toast-in .3s ease;box-shadow:0 4px 15px rgba(0,0,0,.3)}
+    @keyframes toast-in{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+  </style>
+</head>
+<body>
+<div id="danmaku-container"></div>
+<div id="toast-container"></div>
+
+<div class="container">
+  <div class="header">
+    <h1>👨‍🏫 Lecture Q&A Assistant</h1>
+    <p>Professor Dashboard &nbsp;·&nbsp;
+      <button id="danmakuToggle" class="toggle-btn toggle-on" onclick="toggleDanmaku()">🎯 Danmaku</button> &nbsp;
+      <button id="wordcloudToggle" class="toggle-btn toggle-on" onclick="toggleWordcloud()">☁️ Word Cloud</button> &nbsp;
+      <button id="lbToggle" class="toggle-btn toggle-on" onclick="toggleLeaderboard()">🏆 Leaderboard</button>
+    </p>
+  </div>
+
+  <!-- 统计 -->
+  <div class="stats">
+    <div class="stat-card"><div class="stat-number" id="totalQuestions">0</div><div class="stat-label">Total</div></div>
+    <div class="stat-card"><div class="stat-number" id="unansweredQuestions">0</div><div class="stat-label">Pending</div></div>
+    <div class="stat-card"><div class="stat-number" id="answeredQuestions">0</div><div class="stat-label">Answered</div></div>
+    <div class="stat-card"><div class="stat-number" id="uniqueStudents">0</div><div class="stat-label">Students</div></div>
+  </div>
+
+  <!-- 排行榜 -->
+  <div id="leaderboard-section">
+    <h2 style="margin-bottom:15px;color:#333">🏆 Live Leaderboard</h2>
+    <div class="lb-grid" id="lb-grid"><div style="color:#ccc;grid-column:1/-1;text-align:center;padding:30px">Waiting for students...</div></div>
+  </div>
+
+  <!-- 词云 -->
+  <div id="wordcloud-section">
+    <h2 style="margin-bottom:15px;color:#333">☁️ Live Word Cloud</h2>
+    <div id="wordcloud-canvas"><span style="color:#ccc;font-size:1.1em">Word cloud appears after questions are submitted</span></div>
+  </div>
+
+  <!-- 问题管理 -->
+  <div class="card">
+    <h2 style="margin-bottom:20px;color:#333">📊 Questions (sorted by popularity)</h2>
+    <div class="controls">
+      <button onclick="loadQuestions()" class="btn btn-secondary">🔄 Refresh</button>
+      <button onclick="clearAllQuestions()" class="btn btn-danger">🗑️ Clear All</button>
+    </div>
+    <div id="questionsContainer"><div class="loading">Loading questions</div></div>
+  </div>
+
+  <div style="text-align:center;margin-top:20px"><a href="student.html" style="color:white;text-decoration:none;font-size:1.1em;background:rgba(255,255,255,.2);padding:10px 24px;border-radius:20px;display:inline-block">📚 Switch to Student View</a></div>
+</div>
+
+<script>
+// 密码校验（防止直接输入URL访问）
+if(!sessionStorage.getItem('profAuth')){
+  var p = prompt('Enter professor password:');
+  if(p !== '123456'){ alert('❌ Wrong password'); window.location.href='student.html'; }
+  else { sessionStorage.setItem('profAuth','1'); }
+}
+
+const API_URL = window.location.origin + '/api';
+let danmakuEnabled = true, wordcloudEnabled = true, lbEnabled = true;
+
+// ─── WebSocket ────────────────────────────────────────────────
+const wsProtocol = location.protocol === 'https:' ? 'wss' : 'ws';
+const ws = new WebSocket(`${wsProtocol}://${location.host}`);
+ws.onmessage = (event) => {
+  const data = JSON.parse(event.data);
+  if (data.type === 'new_question') {
+    if (danmakuEnabled) fireDanmaku(data.question.text, data.question.studentName);
+    showToast(`💬 ${data.question.studentName}: ${data.question.text}`);
+    loadQuestions(); loadWordcloud();
+  } else if (data.type === 'leaderboard') {
+    if (lbEnabled) updateLeaderboard(data.data);
+  } else if (data.type === 'ai_answers') {
+    renderAiAnswer(data.questionId, data.answer);
+  } else if (data.type === 'peer_answer') {
+    loadQuestions();
+  } else if (data.type === 'cleared') {
+    loadQuestions(); loadWordcloud(); updateLeaderboard([]);
+  } else if (data.type === 'answered' || data.type === 'upvote') {
+    loadQuestions();
+  }
+};
+
+// ─── 弹幕 ────────────────────────────────────────────────────
+const DM_COLORS = [
+  {bg:'#667eea',text:'#fff'},{bg:'#ff6b6b',text:'#fff'},
+  {bg:'#ffd93d',text:'#333'},{bg:'#6bcb77',text:'#fff'},
+  {bg:'#4d96ff',text:'#fff'},{bg:'#ff9f43',text:'#fff'},
+  {bg:'#ee5a24',text:'#fff'},{bg:'#833471',text:'#fff'},
+];
+function fireDanmaku(text, name) {
+  const el = document.createElement('div');
+  el.className = 'danmaku-item';
+  const c = DM_COLORS[Math.floor(Math.random() * DM_COLORS.length)];
+  el.style.background = c.bg; el.style.color = c.text;
+  el.textContent = `${name}：${text}`;
+  el.style.top = `${5 + Math.floor(Math.random()*8)/8*85}%`;
+  el.style.animationDuration = `${8 + Math.random()*6}s`;
+  document.getElementById('danmaku-container').appendChild(el);
+  el.addEventListener('animationend', () => el.remove());
+}
+function toggleDanmaku() {
+  danmakuEnabled = !danmakuEnabled;
+  const btn = document.getElementById('danmakuToggle');
+  btn.textContent = danmakuEnabled ? '🎯 Danmaku' : '🎯 Danmaku(off)';
+  btn.className = `toggle-btn ${danmakuEnabled ? 'toggle-on' : 'toggle-off'}`;
+  if (!danmakuEnabled) document.getElementById('danmaku-container').innerHTML = '';
+}
+
+// ─── 排行榜 ──────────────────────────────────────────────────
+const MEDALS = ['🥇','🥈','🥉'];
+const TROPHY_BG = ['🏆','🌟','💫','⭐','✨','🎖️','🎗️','🎀','🏅','👑'];
+function updateLeaderboard(list) {
+  const grid = document.getElementById('lb-grid');
+  if (!list || !list.length) {
+    grid.innerHTML = '<div style="color:#ccc;grid-column:1/-1;text-align:center;padding:30px">Waiting for students...</div>';
+    return;
+  }
+  grid.innerHTML = list.map((item, i) => `
+    <div class="lb-card">
+      <div class="lb-card-bg">${TROPHY_BG[i]||'⭐'}</div>
+      <div class="lb-card-rank">${MEDALS[i]||(i+1)}</div>
+      <div class="lb-card-name">${item.name}</div>
+      <div class="lb-card-pts">${item.points}<small style="font-size:.5em"> pts</small></div>
+      <div class="lb-card-sub">Ask×${item.questions} · Likes×${item.upvotes} · Helped×${item.answersGiven||0}</div>
+    </div>`).join('');
+}
+function toggleLeaderboard() {
+  lbEnabled = !lbEnabled;
+  const btn = document.getElementById('lbToggle');
+  btn.textContent = lbEnabled ? '🏆 Leaderboard' : '🏆 Leaderboard(off)';
+  btn.className = `toggle-btn ${lbEnabled ? 'toggle-on' : 'toggle-off'}`;
+  document.getElementById('leaderboard-section').style.display = lbEnabled ? '' : 'none';
+}
+
+// ─── 词云 ────────────────────────────────────────────────────
+const WORD_COLORS = ['#667eea','#ff6b6b','#ffd93d','#6bcb77','#4d96ff','#ff9f43','#ee5a24','#0652DD','#833471','#f368e0'];
+async function loadWordcloud() {
+  if (!wordcloudEnabled) return;
+  try {
+    const res = await fetch(`${API_URL}/words`);
+    const data = await res.json();
+    const canvas = document.getElementById('wordcloud-canvas');
+    const words = data.words;
+    if (!Object.keys(words).length) {
+      canvas.innerHTML = '<span style="color:#ccc;font-size:1.1em">Word cloud appears after questions are submitted</span>'; return;
+    }
+    const sorted = Object.entries(words).sort((a,b) => b[1]-a[1]).slice(0, 40);
+    const maxCount = sorted[0][1];
+    canvas.innerHTML = sorted.map(([word, count], i) => {
+      const size = 0.8 + (count/maxCount)*2.8;
+      return `<span class="word-item" title="appeared ${count} times"
+        style="font-size:${size}em;color:${WORD_COLORS[i%WORD_COLORS.length]};opacity:${0.7+(count/maxCount)*.3}">${word}</span>`;
+    }).join('');
+  } catch(e) { console.error(e); }
+}
+function toggleWordcloud() {
+  wordcloudEnabled = !wordcloudEnabled;
+  const btn = document.getElementById('wordcloudToggle');
+  btn.textContent = wordcloudEnabled ? '☁️ Word Cloud' : '☁️ Word Cloud(off)';
+  btn.className = `toggle-btn ${wordcloudEnabled ? 'toggle-on' : 'toggle-off'}`;
+  document.getElementById('wordcloud-section').style.display = wordcloudEnabled ? '' : 'none';
+}
+
+// ─── AI三风格回答 ────────────────────────────────────────────
+async function loadAiAnswers(questionId, btn) {
+  const section = document.getElementById(`ai-section-${questionId}`);
+  section.innerHTML = '<div style="padding:15px;color:#999;text-align:center">⏳ AI is generating...</div>';
+  btn.disabled = true;
+  try {
+    const res  = await fetch(`${API_URL}/questions/${questionId}/ai-answer`, { method:'POST' });
+    const data = await res.json();
+    if (data.success) renderAiAnswer(questionId, data.answer);
+    else section.innerHTML = '<div style="color:#f44336;padding:10px">AI 生成失败，请重试</div>';
+  } catch { section.innerHTML = '<div style="color:#f44336;padding:10px">网络错误</div>'; }
+  finally { btn.disabled = false; }
+}
+
+function renderAiAnswer(questionId, answer) {
+  const section = document.getElementById(`ai-section-${questionId}`);
+  if (!section || !answer) return;
+  section.innerHTML = `
+    <div class="ai-answer-box">
+      <div class="ai-answer-label">🤖 AI 回答</div>
+      <div>${answer}</div>
+    </div>`;
+}
+
+// ─── Toast ───────────────────────────────────────────────────
+function showToast(msg) {
+  const c = document.getElementById('toast-container');
+  const el = document.createElement('div');
+  el.className = 'toast'; el.textContent = msg;
+  c.appendChild(el); setTimeout(() => el.remove(), 4000);
+}
+
+// ─── 统计 ────────────────────────────────────────────────────
+async function loadStats() {
+  try {
+    const res = await fetch(`${API_URL}/stats`);
+    const d = await res.json();
+    document.getElementById('totalQuestions').textContent     = d.totalQuestions;
+    document.getElementById('unansweredQuestions').textContent= d.unansweredQuestions;
+    document.getElementById('answeredQuestions').textContent  = d.answeredQuestions;
+    document.getElementById('uniqueStudents').textContent     = d.uniqueStudents;
+  } catch {}
+}
+
+// ─── 问题列表 ────────────────────────────────────────────────
+async function loadQuestions() {
+  const container = document.getElementById('questionsContainer');
+  container.innerHTML = '<div class="loading">Loading questions</div>';
+  try {
+    const res  = await fetch(`${API_URL}/questions`);
+    const data = await res.json();
+    if (data.success && data.questions.length) {
+      container.innerHTML = data.questions.map((q, i) => `
+        <div class="question-item ${q.answered?'answered':''}">
+          <div class="question-header">
+            <div style="display:flex;align-items:center;gap:12px;flex:1">
+              <span class="badge badge-primary">#${i+1}</span>
+              <div class="question-text">${q.clusteredText}</div>
+            </div>
+            ${!q.answered
+              ? `<button onclick="markAsAnswered(${q.id})" class="btn btn-success">✓ 标记为已回答</button>`
+              : '<span class="badge badge-success">✓ 已回答</span>'}
+          </div>
+          <div class="question-meta">
+            <span class="badge badge-warning">🔥 热度: ${q.upvotes}</span>
+            <span>👥 ${q.studentCount}位学生</span>
+            <span>🤝 ${q.peerAnswers?q.peerAnswers.length:0}条互助答</span>
+            <span>🕐 ${new Date(q.timestamp).toLocaleTimeString('zh-CN')}</span>
+          </div>
+
+          ${q.studentCount > 1 ? `
+            <div class="original-questions">
+              <div class="original-questions-title">💡 综合了 ${q.studentCount} 位学生的提问：</div>
+              ${q.originalQuestions.map((oq,j) => `
+                <div class="original-question"><strong>${j+1}. ${oq.studentName}:</strong> ${oq.text}</div>
+              `).join('')}
+            </div>` : ''}
+
+          <!-- AI三风格回答 -->
+          <button class="expand-btn" onclick="loadAiAnswers(${q.id},this)" id="ai-btn-${q.id}">
+            🤖 获取 AI 回答
+          </button>
+          <div id="ai-section-${q.id}">
+            ${q.aiAnswers ? `<div class="ai-answer-box"><div class="ai-answer-label">🤖 AI 回答</div><div>${q.aiAnswers.answer}</div></div>` : ''}
+          </div>
+
+          <!-- 互助答 -->
+          ${q.peerAnswers && q.peerAnswers.length ? `
+            <div class="peer-answers-section">
+              <strong style="color:#333;font-size:.9em">🤝 同学互助答 (${q.peerAnswers.length}条，按点赞排序)</strong>
+              ${q.peerAnswers.map(a => `
+                <div class="peer-answer-item">
+                  <div>${a.text}</div>
+                  <div class="peer-answer-meta">
+                    <span>✍️ ${a.authorName}</span>
+                    <span>👍 ${a.upvotes} 赞</span>
+                    <span>🕐 ${new Date(a.timestamp).toLocaleTimeString('zh-CN')}</span>
+                  </div>
+                </div>`).join('')}
+            </div>` : ''}
+        </div>`).join('');
+    } else {
+      container.innerHTML = `<div class="empty-state"><div class="empty-state-icon">✨</div><div class="empty-state-text">目前没有待处理的问题</div></div>`;
+    }
+    loadStats();
+  } catch {
+    container.innerHTML = `<div class="empty-state"><div class="empty-state-icon">⚠️</div><div class="empty-state-text">Cannot load. Make sure server is running.</div></div>`;
+  }
+}
+
+// ─── 标记已回答 ──────────────────────────────────────────────
+async function markAsAnswered(id) {
+  if (!confirm('Are you sure you want to mark this as answered? (+15 pts to student)')) return;
+  try {
+    const res  = await fetch(`${API_URL}/questions/${id}/answer`, { method:'POST' });
+    const data = await res.json();
+    if (data.success) {
+      showToast(`✅ 已回答！${data.pointsAwarded?.student} 获得 +${data.pointsAwarded?.points}分 🎉`);
+      loadQuestions();
+    }
+  } catch { alert('网络错误'); }
+}
+
+// ─── 清空 ────────────────────────────────────────────────────
+async function clearAllQuestions() {
+  if (!confirm('⚠️ Clear all questions and scores? This cannot be undone!')) return;
+  if (!confirm('Confirm: Delete all data?')) return;
+  try {
+    const res = await fetch(`${API_URL}/questions`, { method:'DELETE' });
+    if ((await res.json()).success) { alert('✅ All cleared'); loadQuestions(); }
+  } catch { alert('网络错误'); }
+}
+
+// ─── 初始化 ──────────────────────────────────────────────────
+loadQuestions();
+loadWordcloud();
+setInterval(loadStats, 15000);
+</script>
+</body>
+</html>

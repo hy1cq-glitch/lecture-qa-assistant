@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student - Lecture Q&A Assistant</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    #danmaku-container{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:999;overflow:hidden}
+    .danmaku-item{position:absolute;white-space:nowrap;font-size:1.3em;font-weight:bold;padding:5px 14px;border-radius:20px;animation:danmaku-fly linear forwards;opacity:.9;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+    @keyframes danmaku-fly{from{transform:translateX(110vw)}to{transform:translateX(-110%)}}
+    .points-popup{position:fixed;font-size:1.8em;font-weight:900;color:#ffd93d;text-shadow:0 2px 8px rgba(0,0,0,.5);pointer-events:none;z-index:1001;animation:points-float 1.8s ease-out forwards}
+    @keyframes points-float{0%{opacity:1;transform:translateY(0) scale(1)}60%{opacity:1;transform:translateY(-60px) scale(1.3)}100%{opacity:0;transform:translateY(-100px) scale(.8)}}
+    #leaderboard-panel{position:fixed;top:20px;right:20px;width:220px;background:rgba(20,20,40,.92);border:1px solid rgba(102,126,234,.5);border-radius:14px;padding:15px;z-index:998;backdrop-filter:blur(8px);box-shadow:0 8px 32px rgba(0,0,0,.4)}
+    #leaderboard-panel h3{color:#ffd93d;font-size:1em;margin-bottom:10px;text-align:center}
+    .lb-row{display:flex;align-items:center;gap:8px;padding:5px 4px;border-radius:8px;margin-bottom:3px}
+    .lb-row.me{background:rgba(102,126,234,.35)}
+    .lb-rank{font-size:1.1em;width:24px;text-align:center}
+    .lb-name{flex:1;color:#eee;font-size:.85em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .lb-name.me-name{color:#ffd93d;font-weight:bold}
+    .lb-points{color:#6bcb77;font-weight:bold;font-size:.88em}
+    #my-score-card{background:linear-gradient(135deg,#667eea,#764ba2);border-radius:12px;padding:14px 18px;margin-bottom:18px;color:white;display:flex;align-items:center;justify-content:space-between;box-shadow:0 4px 15px rgba(102,126,234,.4)}
+    .score-number{font-size:2.4em;font-weight:900;line-height:1}
+    .score-badge{background:rgba(255,255,255,.2);border-radius:50%;width:52px;height:52px;display:flex;align-items:center;justify-content:center;font-size:1.7em}
+    .pr-badge{background:white;border-radius:20px;padding:5px 12px;font-size:.82em;color:#555;border:1px solid #e0e0e0;display:inline-block;margin:3px}
+    .pr-badge span{color:#667eea;font-weight:bold}
+    #voiceBtn{width:100%;padding:12px;border:2px dashed #667eea;border-radius:8px;background:transparent;color:#667eea;font-size:1em;font-weight:600;cursor:pointer;margin-bottom:10px}
+    #voiceBtn.recording{background:#ff6b6b;border-color:#ff6b6b;color:white;animation:pulse .8s infinite alternate}
+    @keyframes pulse{from{opacity:1}to{opacity:.6}}
+    #voiceStatus{text-align:center;font-size:.85em;color:#999;margin-bottom:8px;min-height:20px}
+    .ai-answer-box{background:#f0f4ff;border-left:4px solid #667eea;border-radius:10px;padding:14px;font-size:.95em;line-height:1.7;color:#333;margin-top:10px}
+    .ai-answer-label{font-weight:700;color:#667eea;margin-bottom:8px}
+    .peer-answers-section{margin-top:14px;border-top:1px solid #e0e0e0;padding-top:12px}
+    .peer-answer-item{background:#f8f9fa;border-radius:8px;padding:12px;margin-bottom:8px;border-left:3px solid #667eea}
+    .peer-answer-meta{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:.82em;color:#888}
+    .peer-upvote-btn{background:white;border:1px solid #667eea;color:#667eea;border-radius:12px;padding:3px 10px;cursor:pointer;font-size:.82em;font-weight:600}
+    .peer-upvote-btn:hover{background:#667eea;color:white}
+    .peer-submit-form{display:flex;gap:8px;margin-top:10px}
+    .peer-submit-form input{flex:1;padding:8px 12px;border:1px solid #ddd;border-radius:8px;font-size:.9em}
+    .peer-submit-btn{padding:8px 16px;background:#667eea;color:white;border:none;border-radius:8px;cursor:pointer;font-size:.9em;font-weight:600;white-space:nowrap}
+    .toggle-btn{padding:6px 14px;border-radius:20px;border:none;font-size:.85em;font-weight:600;cursor:pointer}
+    .toggle-on{background:#667eea;color:white}.toggle-off{background:#e0e0e0;color:#666}
+    .expand-btn{background:none;border:1px solid #ddd;border-radius:8px;padding:5px 14px;cursor:pointer;color:#667eea;font-size:.85em;margin-top:8px;width:100%}
+    .expand-btn:hover{background:#f0f0ff}
+    .upvote-btn-styled{display:inline-flex;align-items:center;gap:5px;padding:5px 12px;background:white;border:2px solid #667eea;color:#667eea;border-radius:20px;cursor:pointer;font-size:.88em;font-weight:600;transition:all .2s}
+    .upvote-btn-styled:hover{background:#667eea;color:white}
+    #login-screen{position:fixed;top:0;left:0;width:100%;height:100%;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);display:flex;align-items:center;justify-content:center;z-index:2000}
+    .login-card{background:white;border-radius:20px;padding:40px;width:90%;max-width:360px;box-shadow:0 20px 60px rgba(0,0,0,.3);text-align:center}
+    .login-card h1{color:#667eea;font-size:1.8em;margin-bottom:10px}
+    .login-card p{color:#666;margin-bottom:25px}
+    .login-card input{width:100%;padding:14px;border:2px solid #e0e0e0;border-radius:10px;font-size:1.1em;margin-bottom:15px;text-align:center}
+    .login-card input:focus{outline:none;border-color:#667eea}
+    .login-card button{width:100%;padding:14px;background:linear-gradient(135deg,#667eea,#764ba2);color:white;border:none;border-radius:10px;font-size:1.1em;font-weight:bold;cursor:pointer}
+    .login-card button:hover{transform:translateY(-2px);box-shadow:0 5px 15px rgba(102,126,234,.4)}
+    .anon-toggle{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:10px;font-size:.95em;color:#555}
+    .anon-switch{position:relative;width:44px;height:24px;background:#e0e0e0;border-radius:12px;cursor:pointer;transition:background .3s}
+    .anon-switch.on{background:#667eea}
+    .anon-switch::after{content:'';position:absolute;top:2px;left:2px;width:20px;height:20px;background:white;border-radius:50%;transition:left .3s}
+    .anon-switch.on::after{left:22px}
+  </style>
+</head>
+<body>
+<div id="login-screen">
+  <div class="login-card">
+    <h1>📚 Lecture Q&A Assistant</h1>
+    <p>Enter your info to join the class</p>
+    <input type="text" id="loginId" placeholder="Student ID" maxlength="12">
+    <input type="text" id="loginName" placeholder="Your Name" maxlength="20">
+    <button onclick="doLogin()">Join Class 🚀</button>
+  </div>
+</div>
+<div id="danmaku-container"></div>
+<div id="leaderboard-panel">
+  <h3>🏆 Live Leaderboard</h3>
+  <div id="lb-list"><div style="color:#888;text-align:center;font-size:.85em">No data yet</div></div>
+</div>
+<div class="container" id="main-app" style="display:none">
+  <div class="header">
+    <h1>📚 Lecture Q&A Assistant</h1>
+    <p><span id="welcome-text"></span> &nbsp;
+      <button class="toggle-btn toggle-on" id="danmakuToggle" onclick="toggleDanmaku()">🎯 Danmaku</button>
+      <button class="toggle-btn toggle-off" onclick="doLogout()" style="margin-left:8px">🚪 Logout</button>
+    </p>
+  </div>
+  <div id="my-score-card">
+    <div>
+      <div style="font-size:.9em;opacity:.85">My Points</div>
+      <div class="score-number" id="my-points">0</div>
+      <div style="font-size:.78em;opacity:.8;margin-top:4px" id="my-breakdown">Ask 0 · Liked 0 · Answered 0 · Helped 0</div>
+    </div>
+    <div class="score-badge">🌟</div>
+  </div>
+  <div style="margin-bottom:18px">
+    <span class="pr-badge">💬 Ask <span>+10</span></span>
+    <span class="pr-badge">👍 Get Liked <span>+5</span></span>
+    <span class="pr-badge">✅ Get Answered <span>+15</span></span>
+    <span class="pr-badge">🤝 Help Answer <span>+8</span></span>
+    <span class="pr-badge">⭐ Answer Liked <span>+3</span></span>
+  </div>
+  <div class="card">
+    <h2 style="margin-bottom:16px;color:#333">💬 Ask a Question</h2>
+    <div class="anon-toggle">
+      <span>Real Name</span>
+      <div class="anon-switch" id="anonSwitch" onclick="toggleAnon()"></div>
+      <span>Anonymous</span>
+    </div>
+    <div id="alertContainer"></div>
+    <button type="button" id="voiceBtn" onclick="toggleVoice()">🎙️ Voice Input</button>
+    <div id="voiceStatus"></div>
+    <form id="questionForm">
+      <div class="form-group">
+        <textarea id="questionText" placeholder="Type your question, or use voice input above..." required maxlength="500"></textarea>
+        <small style="color:#999"><span id="charCount">0</span>/500</small>
+      </div>
+      <button type="submit" class="btn btn-primary" id="submitBtn">🚀 Submit Question (+10 pts)</button>
+    </form>
+  </div>
+  <div class="card">
+    <h2 style="margin-bottom:16px;color:#333">📋 Questions</h2>
+    <div class="controls"><button onclick="loadQuestions()" class="btn btn-secondary">🔄 Refresh</button></div>
+    <div id="questionsContainer"><div class="empty-state"><div class="empty-state-icon">📝</div><div class="empty-state-text">No questions yet. Be the first to ask!</div></div></div>
+  </div>
+  <div style="text-align:center;margin-top:20px"><a href="javascript:void(0)" onclick="goToProfessor()" style="color:white;text-decoration:none;font-size:1.1em;background:rgba(255,255,255,.2);padding:10px 24px;border-radius:20px;display:inline-block">👨‍🏫 Switch to Professor View</a></div>
+</div>
+<script>
+var API_URL=window.location.origin+'/api';
+var myName=localStorage.getItem('studentName')||'';
+var isAnon=false,danmakuEnabled=true;
+
+function doLogin(){
+  var sid=document.getElementById('loginId').value.trim();
+  var name=document.getElementById('loginName').value.trim();
+  if(!/^202\d{7}$/.test(sid)){alert('Please enter a valid Student ID');return;}
+  if(!name){alert('Please enter your name');return;}
+  myName=name;localStorage.setItem('studentName',name);localStorage.setItem('studentId',sid);
+  document.getElementById('login-screen').style.display='none';
+  document.getElementById('main-app').style.display='';
+  document.getElementById('welcome-text').textContent='Welcome, '+name+' ('+sid+')';
+  connectWS();loadQuestions();
+}
+function doLogout(){localStorage.removeItem('studentName');myName='';document.getElementById('login-screen').style.display='flex';document.getElementById('main-app').style.display='none';}
+if(myName){var savedId=localStorage.getItem('studentId')||'';document.getElementById('login-screen').style.display='none';document.getElementById('main-app').style.display='';document.getElementById('welcome-text').textContent='Welcome, '+myName+(savedId?' ('+savedId+')':'');}
+
+function toggleAnon(){isAnon=!isAnon;document.getElementById('anonSwitch').className=isAnon?'anon-switch on':'anon-switch';}
+function getDisplayName(){return isAnon?'Anonymous':myName;}
+document.getElementById('questionText').addEventListener('input',function(){document.getElementById('charCount').textContent=this.value.length;});
+
+var ws;
+function connectWS(){var proto=location.protocol==='https:'?'wss':'ws';ws=new WebSocket(proto+'://'+location.host);ws.onmessage=function(e){var d=JSON.parse(e.data);if(d.type==='new_question'){if(danmakuEnabled)fireDanmaku(d.question.text,d.question.studentName);loadQuestions();}else if(d.type==='leaderboard')updateLeaderboard(d.data);else if(d.type==='ai_answers')renderAiAnswer(d.questionId,d.answer);else if(d.type==='peer_answer'||d.type==='upvote'||d.type==='answered')loadQuestions();else if(d.type==='cleared'){loadQuestions();updateLeaderboard([]);document.getElementById('my-points').textContent='0';}};ws.onclose=function(){setTimeout(connectWS,3000);};}
+if(myName)connectWS();
+
+var DM_COLORS=[{bg:'#667eea',text:'#fff'},{bg:'#ff6b6b',text:'#fff'},{bg:'#ffd93d',text:'#333'},{bg:'#6bcb77',text:'#fff'},{bg:'#4d96ff',text:'#fff'},{bg:'#ff9f43',text:'#fff'}];
+function fireDanmaku(t,n){var el=document.createElement('div');el.className='danmaku-item';var c=DM_COLORS[Math.floor(Math.random()*DM_COLORS.length)];el.style.background=c.bg;el.style.color=c.text;el.textContent=n+': '+t;el.style.top=(5+Math.floor(Math.random()*8)/8*85)+'%';el.style.animationDuration=(8+Math.random()*6)+'s';document.getElementById('danmaku-container').appendChild(el);el.addEventListener('animationend',function(){el.remove();});}
+function toggleDanmaku(){danmakuEnabled=!danmakuEnabled;var b=document.getElementById('danmakuToggle');b.textContent=danmakuEnabled?'🎯 Danmaku':'🎯 Danmaku(off)';b.className='toggle-btn '+(danmakuEnabled?'toggle-on':'toggle-off');if(!danmakuEnabled)document.getElementById('danmaku-container').innerHTML='';}
+function showPointsPopup(pts,x,y){var el=document.createElement('div');el.className='points-popup';el.textContent='+'+pts+'pts 🌟';el.style.left=x+'px';el.style.top=y+'px';document.body.appendChild(el);setTimeout(function(){el.remove();},1800);}
+function updateLeaderboard(list){var c=document.getElementById('lb-list');if(!list||!list.length){c.innerHTML='<div style="color:#888;text-align:center;font-size:.85em">No data yet</div>';return;}var medals=['🥇','🥈','🥉'];c.innerHTML=list.map(function(item,i){var isMe=myName&&item.name===myName;return '<div class="lb-row'+(isMe?' me':'')+'"><span class="lb-rank">'+(medals[i]||(i+1)+'.')+'</span><span class="lb-name'+(isMe?' me-name':'')+'">'+ item.name+'</span><span class="lb-points">'+item.points+'</span></div>';}).join('');if(myName){var me=list.find(function(x){return x.name===myName;});if(me){document.getElementById('my-points').textContent=me.points;document.getElementById('my-breakdown').textContent='Ask '+me.questions+' · Liked '+me.upvotes+' · Answered '+me.answered+' · Helped '+(me.answersGiven||0);}}}
+
+var recognition=null,isRecording=false;
+function toggleVoice(){if(!('webkitSpeechRecognition' in window)&&!('SpeechRecognition' in window)){document.getElementById('voiceStatus').textContent='⚠️ Please use Chrome';return;}if(isRecording){recognition&&recognition.stop();return;}var SR=window.SpeechRecognition||window.webkitSpeechRecognition;recognition=new SR();recognition.lang='en-US';recognition.continuous=false;recognition.interimResults=true;recognition.onstart=function(){isRecording=true;document.getElementById('voiceBtn').className='recording';document.getElementById('voiceBtn').textContent='🔴 Recording...';document.getElementById('voiceStatus').textContent='🎙️ Speak now...';};recognition.onresult=function(e){var t=Array.from(e.results).map(function(r){return r[0].transcript;}).join('');document.getElementById('questionText').value=t;document.getElementById('charCount').textContent=t.length;document.getElementById('voiceStatus').textContent='🔄 '+t;};recognition.onend=function(){isRecording=false;document.getElementById('voiceBtn').className='';document.getElementById('voiceBtn').textContent='🎙️ Voice Input';var t=document.getElementById('questionText').value;document.getElementById('voiceStatus').textContent=t?'✅ Done':'⚠️ Nothing detected';};recognition.onerror=function(){isRecording=false;document.getElementById('voiceBtn').className='';document.getElementById('voiceBtn').textContent='🎙️ Voice Input';document.getElementById('voiceStatus').textContent='❌ Failed, try again';};recognition.start();}
+
+document.getElementById('questionForm').addEventListener('submit',function(e){e.preventDefault();var btn=document.getElementById('submitBtn');var text=document.getElementById('questionText').value.trim();if(!text){showAlert('Please enter a question','error');return;}btn.disabled=true;btn.textContent='Submitting...';fetch(API_URL+'/questions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text,studentName:getDisplayName()})}).then(function(r){return r.json();}).then(function(data){if(data.success){var rect=btn.getBoundingClientRect();showPointsPopup(10,rect.left+rect.width/2,rect.top);showAlert('✅ Submitted! +10 pts','success');document.getElementById('questionText').value='';document.getElementById('charCount').textContent='0';document.getElementById('voiceStatus').textContent='';loadQuestions();}else{showAlert('❌ Failed to submit','error');}}).catch(function(){showAlert('❌ Network error','error');}).finally(function(){btn.disabled=false;btn.textContent='🚀 Submit Question (+10 pts)';});});
+
+function upvoteQuestion(id,btn){fetch(API_URL+'/questions/'+id+'/upvote',{method:'POST'}).then(function(r){return r.json();}).then(function(d){if(d.success){var rect=btn.getBoundingClientRect();showPointsPopup(5,rect.left,rect.top);loadQuestions();}});}
+function loadAiAnswer(qid,btn){var s=document.getElementById('ai-section-'+qid);s.innerHTML='<div style="padding:15px;color:#999;text-align:center">⏳ AI is generating...</div>';btn.disabled=true;fetch(API_URL+'/questions/'+qid+'/ai-answer',{method:'POST'}).then(function(r){return r.json();}).then(function(d){if(d.success)renderAiAnswer(qid,d.answer);else s.innerHTML='<div style="color:red;padding:10px">Generation failed</div>';}).catch(function(){s.innerHTML='<div style="color:red;padding:10px">Network error</div>';}).finally(function(){btn.disabled=false;});}
+function renderAiAnswer(qid,answer){var s=document.getElementById('ai-section-'+qid);if(!s||!answer)return;s.innerHTML='<div class="ai-answer-box"><div class="ai-answer-label">🤖 AI Answer</div><div>'+answer+'</div></div>';}
+function submitPeerAnswer(qid){var input=document.getElementById('peer-input-'+qid);var text=input.value.trim();if(!text)return;fetch(API_URL+'/questions/'+qid+'/peer-answers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text,authorName:getDisplayName()})}).then(function(r){return r.json();}).then(function(d){if(d.success){input.value='';showAlert('✅ Answer submitted! +8 pts','success');loadQuestions();}});}
+function upvotePeerAnswer(aid){fetch(API_URL+'/peer-answers/'+aid+'/upvote',{method:'POST'}).then(function(){loadQuestions();});}
+
+function loadQuestions(){var container=document.getElementById('questionsContainer');fetch(API_URL+'/questions').then(function(r){return r.json();}).then(function(data){if(!data.success||!data.questions||!data.questions.length){container.innerHTML='<div class="empty-state"><div class="empty-state-icon">📝</div><div class="empty-state-text">No questions yet. Be the first to ask!</div></div>';return;}container.innerHTML=data.questions.map(function(q){var peerHtml='';if(q.peerAnswers&&q.peerAnswers.length){peerHtml=q.peerAnswers.map(function(a){return '<div class="peer-answer-item"><div>'+a.text+'</div><div class="peer-answer-meta"><span>✍️ '+a.authorName+'</span><button class="peer-upvote-btn" onclick="upvotePeerAnswer('+a.id+')">👍 '+a.upvotes+'</button></div></div>';}).join('');}else{peerHtml='<div style="color:#ccc;font-size:.85em;padding:8px 0">No peer answers yet</div>';}return '<div class="question-item"><div class="question-text">'+q.clusteredText+'</div><div class="question-meta"><span>👤 '+q.studentCount+'</span><span>🔥 '+q.upvotes+' votes</span><span>🕐 '+new Date(q.timestamp).toLocaleTimeString()+'</span><button class="upvote-btn-styled" onclick="upvoteQuestion('+q.id+',this)">👍 Upvote</button></div><button class="expand-btn" onclick="loadAiAnswer('+q.id+',this)">🤖 Get AI Answer</button><div id="ai-section-'+q.id+'">'+(q.aiAnswers?'<div class="ai-answer-box"><div class="ai-answer-label">🤖 AI Answer</div><div>'+q.aiAnswers.answer+'</div></div>':'')+'</div><div class="peer-answers-section"><strong style="color:#333;font-size:.9em">🤝 Peer Answers</strong>'+peerHtml+'<div class="peer-submit-form"><input type="text" id="peer-input-'+q.id+'" placeholder="Type your answer..." maxlength="300"><button class="peer-submit-btn" onclick="submitPeerAnswer('+q.id+')">Submit +8pts</button></div></div></div>';}).join('');}).catch(function(){container.innerHTML='<div class="empty-state"><div class="empty-state-icon">⚠️</div><div class="empty-state-text">Cannot load questions</div></div>';});}
+
+function showAlert(msg,type){var c=document.getElementById('alertContainer');var el=document.createElement('div');el.className='alert alert-'+(type||'success');el.textContent=msg;c.appendChild(el);setTimeout(function(){el.remove();},4000);}
+function goToProfessor(){var pwd=prompt('Enter professor password:');if(pwd==='123456')window.location.href='professor.html';else if(pwd!==null)alert('❌ Wrong password');}
+if(myName)loadQuestions();
+setInterval(function(){if(myName)loadQuestions();},30000);
+</script>
+</body>
+</html>
